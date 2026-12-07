@@ -40,6 +40,10 @@ python cs_maap_download.py -c CryoSatIceL210 -p SIR_SIN_2_ --last-days 3 -o BASE
 # Regular update: anything added to the catalogue in the last 7 days that we don't have
 python cs_maap_download.py -c CryoSatIceL210 -p SIR_SIN_2_ --new-days 7 -o BASE -m
 
+# CryoTEMPO coastal ocean, one folder per area: BASE/NATLOC/YYYY/MM/, BASE/MEDSEA/YYYY/MM/
+python cs_maap_download.py -c CryoTEMPO10 -p SIR_TDP_CO -b D001 --new-days 7 -o BASE \
+    --by-area -m
+
 Files already present (same name and size) are always skipped.
 """
 
@@ -50,6 +54,7 @@ import csv
 import json
 import math
 import os
+import re
 import statistics
 import sys
 import threading
@@ -178,6 +183,10 @@ def collections_help() -> str:
 
 ASSETS = {"nc": "enclosure_nc", "hdr": "enclosure_hdr", "zip": "product"}
 ASSET_SUFFIX = {"nc": ".nc", "hdr": ".HDR", "zip": ".ZIP"}
+# CryoTEMPO10 product IDs carry an area code after the product type, e.g. NATLOC, MEDSEA
+# (coastal ocean), DANUBE, USLAKE (inland water), ARCTIC, ANTARC, GREENL; --by-area uses it.
+AREA_CODE_RE = re.compile(r"^CS_[A-Z]{4}_SIR_TDP_[A-Z]{2}_([A-Z0-9]+)_")
+BY_AREA_COLLECTIONS = {"CryoTEMPO10"}
 
 
 def warn_if_not_private(path: Path) -> None:
@@ -375,9 +384,20 @@ def sensing_start(item):
     return str_to_datetime(start) if start else item.datetime
 
 
+def area_code(product_id: str) -> str:
+    """Area code of a CryoTEMPO product, the field after the product type in its ID,
+    e.g. NATLOC from CS_OFFL_SIR_TDP_CO_NATLOC_20260228T195515_..._D001."""
+    match = AREA_CODE_RE.match(product_id)
+    if not match:
+        raise ValueError(f"no CryoTEMPO area code in product ID {product_id}")
+    return match.group(1)
+
+
 def dest_path(item, args) -> Path:
-    """Local path for an item: OUTDIR[/YYYY/MM]/<product id><suffix>."""
+    """Local path for an item: OUTDIR[/AREA][/YYYY/MM]/<product id><suffix>."""
     outdir = args.outdir
+    if args.by_area:
+        outdir = outdir / area_code(item.id)
     if args.by_month:
         t = sensing_start(item)
         outdir = outdir / f"{t:%Y}" / f"{t:%m}"
@@ -797,6 +817,12 @@ def main(argv=None) -> int:
         help="save each file in OUTDIR/YYYY/MM/, using the product's sensing start time; "
         "directories are created as needed",
     )
+    p.add_argument(
+        "--by-area",
+        action="store_true",
+        help="CryoTEMPO10 only: save each file in OUTDIR/AREA/ (OUTDIR/AREA/YYYY/MM/ with -m), "
+        "AREA being the area code in the product ID, e.g. NATLOC, MEDSEA, DANUBE, ARCTIC",
+    )
     login = p.add_argument_group("login (downloads only; see the description above)")
     login.add_argument(
         "--auth",
@@ -859,6 +885,11 @@ def main(argv=None) -> int:
         p.error("--last-days cannot be combined with --start/--end")
     if args.workers < 1:
         p.error("--workers must be at least 1")
+    if args.by_area and args.collection not in BY_AREA_COLLECTIONS:
+        p.error(
+            f"--by-area needs a collection whose product IDs carry an area code: "
+            f"{', '.join(sorted(BY_AREA_COLLECTIONS))}"
+        )
     info = COLLECTIONS[args.collection]
     # Warn rather than fail: ESA may add new types or baselines after this list was made.
     if args.product_type and args.product_type not in info["types"]:
