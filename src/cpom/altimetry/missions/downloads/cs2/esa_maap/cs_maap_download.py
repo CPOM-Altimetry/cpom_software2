@@ -40,6 +40,9 @@ python cs_maap_download.py -c CryoSatIceL210 -p SIR_SIN_2_ --last-days 3 -o BASE
 # Regular update: anything added to the catalogue in the last 7 days that we don't have
 python cs_maap_download.py -c CryoSatIceL210 -p SIR_SIN_2_ --new-days 7 -o BASE -m
 
+# The same for near-real-time (NRT) L1b SARIn; SIR_SARN1B is the SAR equivalent
+python cs_maap_download.py -c CryoSatIceL110 -p SIR_SINN1B --new-days 2 -o BASE -m
+
 # CryoTEMPO coastal ocean, one folder per area: BASE/NATLOC/YYYY/MM/, BASE/MEDSEA/YYYY/MM/
 python cs_maap_download.py -c CryoTEMPO10 -p SIR_TDP_CO -b D001 --new-days 7 -o BASE \
     --by-area -m
@@ -99,7 +102,7 @@ M2M_REQUIRED_KEYS = {"username", "password", "client_id"}
 M2M_OPTIONAL_KEYS = {"client_secret"}
 
 # Every CryoSat collection in the MAAP catalogue, with the complete product-type and
-# baseline lists from each collection's /queryables endpoint (fetched 2026-11-21).
+# baseline lists from each collection's /queryables endpoint (fetched 2026-12-16).
 COLLECTIONS: dict[str, dict[str, Any]] = {
     "CryoSatIceL110": {
         "title": "CryoSat Ice Level 1",
@@ -109,6 +112,10 @@ COLLECTIONS: dict[str, dict[str, Any]] = {
             "SIR_SIN_1B": "L1b SARIn",
             "SIR1SAR_FR": "SAR full bit rate (FBR)",
             "SIR_SIN_FR": "SARIn full bit rate (FBR)",
+            "SIR_SARN1B": "L1b SAR, near real time (NRT)",
+            "SIR_SINN1B": "L1b SARIn, near real time (NRT)",
+            "SIR1SARNFR": "SAR full bit rate (FBR), NRT",
+            "SIR_SINNFR": "SARIn full bit rate (FBR), NRT",
         },
         "baselines": ["E001", "E002", "E003", "E004", "F001"],
     },
@@ -122,25 +129,44 @@ COLLECTIONS: dict[str, dict[str, Any]] = {
             "SIR_SARI2_": "L2 intermediate (L2I) SAR",
             "SIR_SINI2_": "L2 intermediate (L2I) SARIn",
             "SIR_GDR_2_": "L2 GDR (all modes merged)",
+            "SIR_SARN2_": "L2 SAR, near real time (NRT)",
+            "SIR_SINN2_": "L2 SARIn, near real time (NRT)",
+            "SIRNSARI2_": "L2 intermediate (L2I) SAR, NRT",
+            "SIRNSINI2_": "L2 intermediate (L2I) SARIn, NRT",
+            "SIR_SARN2A": "L2 SAR, NRT, 2A variant",
+            "SIRNSARI2A": "L2 intermediate (L2I) SAR, NRT, 2A variant",
         },
         "baselines": ["E001", "E002", "E003", "E004", "E005", "F001", "F002"],
     },
     "CryoSatOceanL110": {
         "title": "CryoSat Ocean L1",
         "types": {
-            "SIR_GOPN1B": "L1b ocean, NOP/IOP/GOP timeliness variant",
-            "SIR_GOPR1B": "L1b ocean, NOP/IOP/GOP timeliness variant",
-            "SIR_GOPM1B": "L1b ocean, NOP/IOP/GOP timeliness variant",
+            "SIR_GOPM1B": "L1b ocean LRM, GOP",
+            "SIR_GOPR1B": "L1b ocean SAR, GOP",
+            "SIR_GOPN1B": "L1b ocean SARIn, GOP",
+            "SIR_IOPM1B": "L1b ocean LRM, IOP",
+            "SIR_IOPR1B": "L1b ocean SAR, IOP",
+            "SIR_IOPN1B": "L1b ocean SARIn, IOP",
+            "SIR_NOPM1B": "L1b ocean LRM, NOP (NRT)",
+            "SIR_NOPR1B": "L1b ocean SAR, NOP (NRT)",
+            "SIR_NOPN1B": "L1b ocean SARIn, NOP (NRT)",
         },
         "baselines": ["C001", "C002", "D001", "D002"],
     },
     "CryoSatOceanL210": {
         "title": "CryoSat Ocean L2",
         "types": {
-            "SIR_GOPN_2": "L2 ocean, NOP/IOP/GOP timeliness variant",
-            "SIR_GOPR_2": "L2 ocean, NOP/IOP/GOP timeliness variant",
-            "SIR_GOPM_2": "L2 ocean, NOP/IOP/GOP timeliness variant",
-            "SIR_GOP_2_": "L2 ocean, GOP",
+            "SIR_GOPM_2": "L2 ocean LRM, GOP",
+            "SIR_GOPR_2": "L2 ocean SAR, GOP",
+            "SIR_GOPN_2": "L2 ocean SARIn, GOP",
+            "SIR_IOPM_2": "L2 ocean LRM, IOP",
+            "SIR_IOPR_2": "L2 ocean SAR, IOP",
+            "SIR_IOPN_2": "L2 ocean SARIn, IOP",
+            "SIR_NOPM_2": "L2 ocean LRM, NOP (NRT)",
+            "SIR_NOPR_2": "L2 ocean SAR, NOP (NRT)",
+            "SIR_NOPN_2": "L2 ocean SARIn, NOP (NRT)",
+            "SIR_GOP_2_": "L2 ocean, GOP (all modes merged)",
+            "SIR_IOP_2_": "L2 ocean, IOP (all modes merged)",
         },
         "baselines": ["C001", "C002", "C003", "C004", "D001", "D002"],
     },
@@ -177,7 +203,7 @@ def collections_help() -> str:
             lines.append(f"      {t:<12} {desc}")
         lines.append(f"      baselines: {', '.join(info['baselines'])}")
         lines.append("")
-    lines.append("Lists taken from the catalogue's /queryables endpoint on 2026-11-21.")
+    lines.append("Lists taken from the catalogue's /queryables endpoint on 2026-12-16.")
     return "\n".join(lines)
 
 
