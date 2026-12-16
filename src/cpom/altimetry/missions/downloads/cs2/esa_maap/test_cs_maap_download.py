@@ -7,6 +7,7 @@ is needed, and retry waits are recorded instead of slept.
 
 from __future__ import annotations
 
+import argparse
 import csv
 import threading
 import time
@@ -378,3 +379,65 @@ def test_token_manager_raises_login_error(monkeypatch):
     monkeypatch.setattr(m.requests, "post", lambda *a, **k: Refused())
     with pytest.raises(m.LoginError, match="invalid_grant"):
         m.TokenManager({}, "test").get()
+
+
+# --- output paths: --by-area and -m ---------------------------------------------------
+
+CO_ID = "CS_OFFL_SIR_TDP_CO_NATLOC_20260228T195515_20260228T200748_35_04628_D001"
+
+
+class FakeItem:  # pylint: disable=too-few-public-methods
+    """Just enough of a pystac Item for dest_path()."""
+
+    def __init__(self, item_id: str, start: str = "2026-02-28T19:55:15Z"):
+        self.id = item_id
+        self.properties = {"start_datetime": start}
+        self.datetime = None
+
+
+def path_args(outdir: Path, by_area: bool, by_month: bool) -> argparse.Namespace:
+    """The parsed-argument fields that dest_path() reads."""
+    return argparse.Namespace(outdir=outdir, by_area=by_area, by_month=by_month, asset="nc")
+
+
+@pytest.mark.parametrize(
+    "product_id, area",
+    [
+        (CO_ID, "NATLOC"),
+        ("CS_OFFL_SIR_TDP_IW_DANUBE_20260228T164245_20260228T164245_35_84240_D001", "DANUBE"),
+        ("CS_OFFL_SIR_TDP_PO_ANTARC_20260630T234838_20260701T000618_35_06400_D001", "ANTARC"),
+        ("CS_OFFL_SIR_TDP_SD_ANTARC_CLIM1201T000000_CLIM1231T235959_GRID_____D001", "ANTARC"),
+    ],
+)
+def test_area_code(product_id: str, area: str):
+    """The area code is the field after the product type in a CryoTEMPO product ID."""
+    assert m.area_code(product_id) == area
+
+
+def test_area_code_rejects_other_products():
+    """Products without a CryoTEMPO area code raise rather than land in a wrong folder."""
+    with pytest.raises(ValueError, match="no CryoTEMPO area code"):
+        m.area_code("CS_OFFL_SIR_SAR_1B_20250101T000000_20250101T000100_F001")
+
+
+@pytest.mark.parametrize(
+    "by_area, by_month, subdirs",
+    [
+        (False, False, ()),
+        (False, True, ("2026", "02")),
+        (True, False, ("NATLOC",)),
+        (True, True, ("NATLOC", "2026", "02")),
+    ],
+)
+def test_dest_path_layout(tmp_path: Path, by_area: bool, by_month: bool, subdirs: tuple):
+    """--by-area puts the area folder first, so with -m the layout is AREA/YYYY/MM."""
+    dest = m.dest_path(FakeItem(CO_ID), path_args(tmp_path, by_area, by_month))
+    assert dest == tmp_path.joinpath(*subdirs, CO_ID + ".nc")
+
+
+def test_by_area_needs_cryotempo_collection(tmp_path: Path, capsys):
+    """--by-area is refused before any search for collections without area codes."""
+    with pytest.raises(SystemExit) as exc:
+        m.main(["-c", "CryoSatIceL210", "-o", str(tmp_path), "--by-area", "--dry-run"])
+    assert exc.value.code == 2
+    assert "--by-area needs a collection" in capsys.readouterr().err
