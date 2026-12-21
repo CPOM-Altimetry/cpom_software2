@@ -381,7 +381,7 @@ def test_token_manager_raises_login_error(monkeypatch):
         m.TokenManager({}, "test").get()
 
 
-# --- output paths: --by-area and -m ---------------------------------------------------
+# --- output paths: --by-area, -m and --by-yyyymm ----------------------------------------
 
 CO_ID = "CS_OFFL_SIR_TDP_CO_NATLOC_20260228T195515_20260228T200748_35_04628_D001"
 
@@ -395,9 +395,13 @@ class FakeItem:  # pylint: disable=too-few-public-methods
         self.datetime = None
 
 
-def path_args(outdir: Path, by_area: bool, by_month: bool) -> argparse.Namespace:
+def path_args(
+    outdir: Path, by_area: bool, by_month: bool, by_yyyymm: bool = False
+) -> argparse.Namespace:
     """The parsed-argument fields that dest_path() reads."""
-    return argparse.Namespace(outdir=outdir, by_area=by_area, by_month=by_month, asset="nc")
+    return argparse.Namespace(
+        outdir=outdir, by_area=by_area, by_month=by_month, by_yyyymm=by_yyyymm, asset="nc"
+    )
 
 
 @pytest.mark.parametrize(
@@ -433,6 +437,28 @@ def test_dest_path_layout(tmp_path: Path, by_area: bool, by_month: bool, subdirs
     """--by-area puts the area folder first, so with -m the layout is AREA/YYYY/MM."""
     dest = m.dest_path(FakeItem(CO_ID), path_args(tmp_path, by_area, by_month))
     assert dest == tmp_path.joinpath(*subdirs, CO_ID + ".nc")
+
+
+@pytest.mark.parametrize("by_area, subdirs", [(False, ("202602",)), (True, ("NATLOC", "202602"))])
+def test_dest_path_yyyymm(tmp_path: Path, by_area: bool, subdirs: tuple):
+    """--by-yyyymm gives a single OUTDIR[/AREA]/YYYYMM folder from the sensing start."""
+    dest = m.dest_path(FakeItem(CO_ID), path_args(tmp_path, by_area, False, by_yyyymm=True))
+    assert dest == tmp_path.joinpath(*subdirs, CO_ID + ".nc")
+
+
+def test_yyyymm_uses_sensing_start_month(tmp_path: Path):
+    """A product starting on the last evening of a month goes in that month's folder."""
+    item = FakeItem(CO_ID, start="2026-12-31T23:59:30Z")
+    dest = m.dest_path(item, path_args(tmp_path, False, False, by_yyyymm=True))
+    assert dest.parent == tmp_path / "202612"
+
+
+def test_by_month_and_by_yyyymm_conflict(tmp_path: Path, capsys):
+    """-m and --by-yyyymm are alternative layouts, so asking for both is an error."""
+    with pytest.raises(SystemExit) as exc:
+        m.main(["-c", "CryoSatIceL210", "-o", str(tmp_path), "-m", "--by-yyyymm", "--dry-run"])
+    assert exc.value.code == 2
+    assert "not allowed with argument" in capsys.readouterr().err
 
 
 def test_by_area_needs_cryotempo_collection(tmp_path: Path, capsys):

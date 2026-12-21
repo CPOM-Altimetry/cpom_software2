@@ -43,6 +43,9 @@ python cs_maap_download.py -c CryoSatIceL210 -p SIR_SIN_2_ --new-days 7 -o BASE 
 # The same for near-real-time (NRT) L1b SARIn; SIR_SARN1B is the SAR equivalent
 python cs_maap_download.py -c CryoSatIceL110 -p SIR_SINN1B --new-days 2 -o BASE -m
 
+# As above, but into one folder per month: BASE/YYYYMM/
+python cs_maap_download.py -c CryoSatIceL110 -p SIR_SINN1B --new-days 2 -o BASE --by-yyyymm
+
 # CryoTEMPO coastal ocean, one folder per area: BASE/NATLOC/YYYY/MM/, BASE/MEDSEA/YYYY/MM/
 python cs_maap_download.py -c CryoTEMPO10 -p SIR_TDP_CO -b D001 --new-days 7 -o BASE \
     --by-area -m
@@ -420,13 +423,15 @@ def area_code(product_id: str) -> str:
 
 
 def dest_path(item, args) -> Path:
-    """Local path for an item: OUTDIR[/AREA][/YYYY/MM]/<product id><suffix>."""
+    """Local path for an item: OUTDIR[/AREA][/YYYY/MM or /YYYYMM]/<product id><suffix>."""
     outdir = args.outdir
     if args.by_area:
         outdir = outdir / area_code(item.id)
     if args.by_month:
         t = sensing_start(item)
         outdir = outdir / f"{t:%Y}" / f"{t:%m}"
+    elif args.by_yyyymm:
+        outdir = outdir / f"{sensing_start(item):%Y%m}"
     return outdir / (item.id + ASSET_SUFFIX[args.asset])
 
 
@@ -836,18 +841,25 @@ def main(argv=None) -> int:
     p.add_argument(
         "-o", "--outdir", type=Path, required=True, help="output (base) directory (required)"
     )
-    p.add_argument(
+    month_dirs = p.add_mutually_exclusive_group()
+    month_dirs.add_argument(
         "-m",
         "--by-month",
         action="store_true",
         help="save each file in OUTDIR/YYYY/MM/, using the product's sensing start time; "
         "directories are created as needed",
     )
+    month_dirs.add_argument(
+        "--by-yyyymm",
+        action="store_true",
+        help="like -m, but one level: save each file in OUTDIR/YYYYMM/, e.g. OUTDIR/202612/",
+    )
     p.add_argument(
         "--by-area",
         action="store_true",
-        help="CryoTEMPO10 only: save each file in OUTDIR/AREA/ (OUTDIR/AREA/YYYY/MM/ with -m), "
-        "AREA being the area code in the product ID, e.g. NATLOC, MEDSEA, DANUBE, ARCTIC",
+        help="CryoTEMPO10 only: save each file in OUTDIR/AREA/ (OUTDIR/AREA/YYYY/MM/ with -m, "
+        "OUTDIR/AREA/YYYYMM/ with --by-yyyymm), AREA being the area code in the product ID, "
+        "e.g. NATLOC, MEDSEA, DANUBE, ARCTIC",
     )
     login = p.add_argument_group("login (downloads only; see the description above)")
     login.add_argument(
